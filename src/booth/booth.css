@@ -1,0 +1,496 @@
+/* ================= Base ================= */
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: #000;
+  color: #fff;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow: hidden;
+}
+
+canvas { display: block; }
+
+/* ================= 3-panel layout ================= */
+#app {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100svh;
+  overflow: hidden;
+}
+
+.panel {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  transition: flex-grow 700ms ease-in-out;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+.panel:last-child { border-right: 0; }
+
+/* Hover in overview: the panel grows a little */
+#app:not(.is-focused) .panel:hover,
+#app:not(.is-focused) .panel:focus-within { flex-grow: 1.25; }
+
+.panel[data-state="hidden"] { flex-grow: 0; border-right: 0; }
+.panel[data-state="focused"] { flex-grow: 1; }
+
+/* Gradient theme */
+.theme-receipt { background: linear-gradient(135deg, #0f1218, #2a313c 55%, #5d6674); }
+
+/* ================= Stage (holds the p5 canvas) =================
+   The canvas is always full-screen wide and centered in the panel,
+   so it never has to be resized while the panel grows/shrinks. */
+.stage {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 100vw;
+  height: 100svh;
+  transform: translateX(-50%);
+}
+
+
+/* ================= Overview overlay ================= */
+.panel-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 2rem;
+  border: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.7), transparent 55%);
+  color: #fff;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+}
+.panel-hit:focus-visible { box-shadow: inset 0 0 0 4px rgba(255, 255, 255, 0.4); }
+
+.panel-hit h2 {
+  margin: 0;
+  font-size: clamp(1.8rem, 3vw, 2.4rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.panel-hit p {
+  margin: 0.25rem 0 0;
+  color: rgba(255, 255, 255, 0.7);
+  white-space: nowrap;
+}
+.panel-hit .hint {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0);
+  transition: color 300ms;
+}
+.panel:hover .hint,
+.panel-hit:focus-visible .hint { color: rgba(255, 255, 255, 0.9); }
+
+.panel:not([data-state="overview"]) .panel-hit { display: none; }
+
+/* ================= Opened panel ================= */
+.panel-head {
+  position: absolute;
+  top: 2rem;
+  left: 2rem;
+  z-index: 10;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 500ms;
+}
+.panel-head p {
+  margin: 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
+}
+.panel-head h1 {
+  margin: 0.2rem 0 0;
+  font-size: clamp(2.2rem, 4vw, 3rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+
+/* Receipt panel has a light background -> dark title so it stays readable */
+.theme-receipt .panel-head p  { color: rgba(0, 0, 0, 0.6); }
+.theme-receipt .panel-head h1 { color: #111; text-shadow: none; }
+
+/* Control card (sliders etc.) */
+.controls {
+  position: absolute;
+  left: 2rem;
+  bottom: 2rem;
+  z-index: 10;
+  width: 260px;
+  padding: 1rem 1.1rem;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  font-size: 0.85rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 500ms;
+}
+.controls:empty { display: none; }
+
+.panel[data-state="focused"] .panel-head,
+.panel[data-state="focused"] .controls {
+  opacity: 1;
+  transition-delay: 500ms;
+}
+.panel[data-state="focused"] .controls { pointer-events: auto; }
+
+.ctl { margin-bottom: 0.7rem; }
+.ctl-top {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.2rem;
+  color: rgba(255, 255, 255, 0.8);
+}
+.ctl-top output { font-family: ui-monospace, Consolas, monospace; color: #fff; }
+.ctl input[type="range"] { width: 100%; accent-color: #fff; }
+
+.ctl-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.4rem; }
+.ctl-btn {
+  padding: 0.35rem 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.ctl-btn:hover { background: rgba(255, 255, 255, 0.18); }
+.ctl-btn.active { background: #fff; color: #000; }
+
+.ctl-info {
+  margin: 0.6rem 0 0;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.55);
+  line-height: 1.5;
+}
+
+/* ================= Receipt capture button ================= */
+.capture-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 2rem;
+  z-index: 6;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.9rem 1.8rem;
+  border: none;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  font: 600 1rem system-ui, sans-serif;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease, transform 0.2s ease, background 0.2s ease;
+}
+.capture-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.panel[data-state="focused"] .capture-btn {
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 0.5s, 0s, 0s;
+}
+.capture-btn:hover { transform: translateX(-50%) scale(1.05); }
+.capture-btn:disabled {
+  background: #d6d6d6;
+  color: #666;
+  cursor: default;
+  transform: translateX(-50%);
+}
+
+/* ================= Back buttons ================= */
+.back {
+  position: fixed;
+  top: 50%;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  padding: 0.75rem; /* equal on all sides -> perfect circle while the text is hidden */
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transform: translateY(-50%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  transition: background 200ms;
+}
+.back:hover { background: rgba(0, 0, 0, 0.75); }
+.back[hidden] { display: none; }
+.back-left  { left: 1rem; }
+.back-right { right: 1rem; flex-direction: row-reverse; }
+
+/* SVG chevron icon (same shape as lucide ChevronLeft/Right) */
+.chev {
+  display: block;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.back-text {
+  max-width: 0;
+  overflow: hidden;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  transition: max-width 300ms, padding 300ms;
+}
+.back:hover .back-text,
+.back:focus-visible .back-text { max-width: 15rem; padding: 0 0.5rem; }
+
+/* ================= Mobile-only controls ================= */
+.sheet-toggle,
+.flip-btn { display: none; }
+
+/* ================= Mobile layouts =================
+   Two phone layouts (same queries as DASHBOARD.isMobile / isStacked in js/dashboard.js):
+   - portrait: panels stacked vertically, controls in a bottom sheet, buttons in a row at the bottom
+   - landscape: panels side by side, controls in a side sheet, buttons in a column on the right
+   Both open the controls with the round "Settings" button. */
+
+/* ---------- Shared by both phone layouts ---------- */
+@media (max-width: 768px) and (orientation: portrait), (max-height: 500px) and (orientation: landscape) {
+  .panel-hit {
+    padding: 1.25rem;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.75), transparent 70%);
+  }
+  .panel-hit h2 { font-size: 1.5rem; }
+  .panel-hit p { font-size: 0.85rem; }
+  .panel-hit .hint { margin-top: 0.4rem; font-size: 0.8rem; }
+
+  .panel-head { top: 1.25rem; left: 1.25rem; }
+  .panel-head p { font-size: 0.7rem; }
+  .panel-head h1 { font-size: 1.8rem; }
+
+  /* Control card -> sheet (slides in from the bottom or the left, see below) */
+  .controls {
+    z-index: 20;
+    overflow-y: auto;
+    padding: 1.1rem 1.25rem 1.5rem;
+    background: rgba(0, 0, 0, 0.8);
+    transition: opacity 500ms, transform 300ms ease;
+  }
+  /* opacity fades in after the panel opens; the slide itself has no delay */
+  .panel[data-state="focused"] .controls { pointer-events: none; transition-delay: 500ms, 0s; }
+  .panel[data-state="focused"] .controls.sheet-open {
+    transform: none;
+    pointer-events: auto;
+  }
+  .ctl-btn { padding: 0.45rem 0.8rem; }
+
+  /* Round icon buttons: settings and flip camera */
+  .sheet-toggle,
+  .flip-btn {
+    position: absolute;
+    z-index: 21;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.9rem;
+    height: 2.9rem;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    font: 500 0.8rem system-ui, sans-serif;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s ease, bottom 300ms ease;
+  }
+  .sheet-toggle span { display: none; }
+  .sheet-toggle svg,
+  .flip-btn svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .flip-btn svg { width: 22px; height: 22px; }
+  .panel[data-state="focused"] .sheet-toggle,
+  .panel[data-state="focused"] .flip-btn:not([hidden]) {
+    opacity: 1;
+    pointer-events: auto;
+    transition-delay: 0.5s, 0s;
+  }
+  .flip-btn[hidden] { display: none; }
+  /* Half a turn on every tap, like the switch button of a phone camera */
+  .flip-btn.spin svg { animation: flip-spin 450ms ease; }
+  .panel.has-sheet-open .sheet-toggle {
+    background: #fff;
+    color: #111;
+    transition-delay: 0s;
+  }
+
+  .capture-btn {
+    padding: 0.8rem 1.4rem;
+    font-size: 0.95rem;
+  }
+
+  /* Back button: one, in the top right */
+  .back {
+    top: 1.25rem;
+    transform: none;
+  }
+  .back-left,
+  .back-right { left: auto; right: 1.25rem; }
+  .back-text { display: none; }
+
+  /* Receipt: the title fades out while a receipt hangs from the printer */
+  .panel.receipt-out .panel-head {
+    opacity: 0;
+    transition-delay: 0s;
+  }
+}
+
+/* ---------- Portrait phone: stacked panels, bottom sheet ---------- */
+@media (max-width: 768px) and (orientation: portrait) {
+  #app { flex-direction: column; }
+
+  .panel {
+    border-right: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .panel:last-child { border-bottom: 0; }
+  .panel[data-state="hidden"] { border-bottom: 0; }
+
+  /* Full-screen canvas, now centered vertically in each band */
+  .stage {
+    top: 50%;
+    left: 0;
+    transform: translateY(-50%);
+  }
+
+  /* Bottom sheet */
+  .controls {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 60svh;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+    transform: translateY(100%);
+  }
+
+  /* Buttons in a row at the bottom: settings (left), capture (center), flip (right) */
+  .sheet-toggle,
+  .flip-btn { bottom: 1.4rem; }
+  .sheet-toggle { left: 1rem; }
+  .flip-btn { right: 1rem; }
+  .capture-btn { bottom: 1.25rem; }
+
+  /* While the sheet is open: the toggle sits on top of it, the other buttons hide */
+  .panel.has-sheet-open .sheet-toggle { bottom: calc(var(--sheet-h, 60svh) + 0.75rem); }
+  .panel[data-state="focused"].has-sheet-open .capture-btn,
+  .panel[data-state="focused"].has-sheet-open .flip-btn {
+    opacity: 0;
+    pointer-events: none;
+    transition-delay: 0s;
+  }
+
+  /* the other panels are above/below -> the chevron points up or down */
+  .back .chev { transform: rotate(90deg); }
+}
+
+/* ---------- Landscape phone: side-by-side panels, side sheet, button column ---------- */
+@media (max-height: 500px) and (orientation: landscape) {
+  .panel-hit { padding: 1rem; }
+  .panel-hit h2 { font-size: 1.3rem; white-space: normal; }
+  .panel-hit p { font-size: 0.8rem; white-space: normal; }
+
+  .panel-head { top: 1rem; left: 1rem; }
+  .panel-head p { font-size: 0.65rem; }
+  .panel-head h1 { font-size: 1.3rem; }
+
+  .back { top: 1rem; }
+  .back-left,
+  .back-right { right: 1rem; }
+
+  /* Side sheet from the left */
+  .controls {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(300px, 45vw);
+    max-height: none;
+    border-width: 0 1px 0 0;
+    border-radius: 0 16px 16px 0;
+    transform: translateX(-100%);
+  }
+
+  /* Button column on the right: flip (top), capture (middle), settings (bottom) */
+  .capture-btn {
+    left: auto;
+    right: 1rem;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+  }
+  .capture-btn:hover { transform: translateY(-50%) scale(1.05); }
+  .capture-btn:disabled { transform: translateY(-50%); }
+  .sheet-toggle,
+  .flip-btn {
+    right: 1rem;
+    left: auto;
+    bottom: auto;
+  }
+  .flip-btn { top: calc(50% - 4.6rem); }
+  .sheet-toggle { top: calc(50% + 1.7rem); }
+}
+
+@keyframes flip-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(180deg); }
+}
+
+/* Touch screens have no hover: no hover-grow, the hint is always visible */
+@media (hover: none) {
+  #app:not(.is-focused) .panel:hover,
+  #app:not(.is-focused) .panel:focus-within { flex-grow: 1; }
+  .panel-hit .hint { font-size: 0; color: rgba(255, 255, 255, 0.85); }
+  .panel-hit .hint::after { content: "Tap to explore →"; font-size: 0.8rem; }
+}
