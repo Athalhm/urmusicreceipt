@@ -3,8 +3,10 @@
  * Everything is drawn in code (no receipt image). Used through window.RECEIPT.paper.
  *
  *   build(p, shot, data) -> p5.Graphics with the receipt (+ .barcodeCenterY, .links)
- *   save(p, receipt)    -> downloads music-receipt.png (receipt on light grey)
+ *   save(p, receipt)    -> downloads music-receipt.png (only the receipt, transparent around it)
  *
+ *   print(receipt)      -> opens the browser's print dialog with only the receipt (80 mm wide)
+ *   cancelPrint()       -> removes what print() left on the page
  *   logoReady()         -> Promise, resolves when the Spotify logo can be drawn
  *
  * shot = { px, cols, rows, brightness, spacing, time }
@@ -397,22 +399,46 @@ window.RECEIPT = window.RECEIPT || {};
     return g;
   }
 
-  /** Saves the receipt on a light grey background with a soft shadow. */
+  /** Saves only the receipt; around the torn edges the picture is transparent. */
   function save(p, receipt) {
-    if (!receipt) return;
-    const margin = 50;
-    const out = p.createGraphics(receipt.width + margin * 2, receipt.height + margin * 2);
-    out.pixelDensity(2);
-    out.background("#e9e9e9");
-    const ctx = out.drawingContext;
-    ctx.shadowColor = "rgba(0, 0, 0, 0.25)";
-    ctx.shadowBlur = 24;
-    ctx.shadowOffsetY = 8;
-    out.image(receipt, margin, margin);
-    p.saveCanvas(out, "music-receipt", "png");
-    // the download reads the canvas asynchronously, so remove it a bit later
-    setTimeout(() => out.remove(), 2000);
+    if (receipt) p.saveCanvas(receipt, "music-receipt", "png");
   }
 
-  window.RECEIPT.paper = { build, save, logoReady };
+  // ---------- Printing ----------
+  const PRINT_W = 80; // mm, common receipt paper; keeps the Spotify logo above 20 mm
+  let printJob = null; // { frame, url }
+
+  function cancelPrint() {
+    if (!printJob) return;
+    if (printJob.frame) printJob.frame.remove();
+    if (printJob.url) URL.revokeObjectURL(printJob.url);
+    printJob = null;
+  }
+
+  /** Prints from a hidden iframe, so the page itself (buttons, camera) is not on the paper. */
+  function print(receipt) {
+    cancelPrint();
+    const job = (printJob = { frame: null, url: null });
+    const height = Math.ceil((PRINT_W * receipt.height) / receipt.width);
+    receipt.elt.toBlob((blob) => {
+      if (job !== printJob || !blob) return; // clicked again, or the receipt is gone
+      job.url = URL.createObjectURL(blob);
+      const frame = (job.frame = document.createElement("iframe"));
+      frame.title = "Receipt to print";
+      frame.setAttribute("aria-hidden", "true");
+      frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+      frame.srcdoc =
+        '<!DOCTYPE html><html lang="en"><title>music-receipt</title><style>' +
+        `@page { size: ${PRINT_W}mm ${height}mm; margin: 0 } html, body { margin: 0 } img { display: block; width: ${PRINT_W}mm }` +
+        `</style><img src="${job.url}" alt="Receipt"></html>`;
+      frame.onload = () => {
+        if (job !== printJob) return;
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+      };
+      document.body.append(frame);
+    });
+  }
+
+  window.RECEIPT.paper = { build, save, print, cancelPrint, logoReady };
 })();

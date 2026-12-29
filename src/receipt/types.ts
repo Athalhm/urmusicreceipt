@@ -43,6 +43,8 @@ declare global {
       preview(data: ReceiptData): Promise<ReceiptGraphics>;
       /** Sets what the photo page prints (null = nothing). */
       setData(data: ReceiptData | null): Promise<void>;
+      /** "Done" was pressed; set by src/pages/photo.ts. */
+      onDone(): void;
     };
   }
 }

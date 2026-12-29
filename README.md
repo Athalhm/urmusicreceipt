@@ -2,7 +2,9 @@
 
 Turns your Spotify top songs into a shopping receipt with your photo printed as a barcode.
 
-Vite + TypeScript, with p5.js 1.10.0 (in `public/libraries/`). Work in progress: login, choosing the receipt (top tracks or artists), taking or uploading a photo and printing the receipt on screen work. Printing on paper, the download button, Edit Receipt, Done, album search and custom receipts are still to come.
+Vite + TypeScript, with p5.js 1.10.0 (in `public/libraries/`). Work in progress: login, choosing the receipt (top tracks or artists), taking or uploading a photo, and printing or downloading the receipt work. Album search and custom receipts are still to come.
+
+"Print" makes a page 80 mm wide and as long as the receipt. On other paper sizes the browser may shrink a long receipt to fit one page.
 
 ## Spotify setup
 

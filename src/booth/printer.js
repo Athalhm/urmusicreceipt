@@ -25,7 +25,7 @@ window.RECEIPT = window.RECEIPT || {};
   const MOBILE_PRINT_STEPS = 4;
   const MOBILE_TOP = 6; // receipt top, just under the slot
   // space for the buttons: below in portrait, in a side column in landscape
-  const bottomRoom = () => (window.DASHBOARD.isStacked() ? 100 : 16);
+  const bottomRoom = () => (window.DASHBOARD.isStacked() ? 180 : 16);
 
   // Long receipts
   const MIN_SCALE = 0.74; // below this the text is hard to read and the Spotify logo too small (70 px)

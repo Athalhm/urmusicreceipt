@@ -35,6 +35,16 @@
           <span>Take Photo</span>
         </button>
 
+        <!-- After printing; shown by src/booth/receipt.js -->
+        <div class="receipt-actions" id="actions-receipt" hidden>
+          <button type="button" data-action="print">Print</button>
+          <button type="button" data-action="save">Download Image</button>
+          <button type="button" data-action="retake">Retake Photo</button>
+          <button type="button" data-action="edit">Edit Receipt</button>
+          <button type="button" data-action="done">Done</button>
+          <a href="https://open.spotify.com" target="_blank" rel="noopener noreferrer">Open Spotify</a>
+        </div>
+
         <!-- Mobile: switch between front and back camera -->
         <button class="flip-btn" id="flip-receipt" type="button" aria-label="Switch to back camera" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true">

@@ -137,8 +137,15 @@ function store(tokens: TokenResponse, refreshToken: string): void {
 }
 
 /** Forgets the tokens and everything else this app stored. */
+const logoutListeners: (() => void)[] = [];
+/** Calls fn after every logout, to forget data that is kept in memory. */
+export function onLogout(fn: () => void): void {
+  logoutListeners.push(fn);
+}
+
 export function logout(): void {
   session++;
   refreshing = null;
   clearSession();
+  for (const fn of logoutListeners) fn();
 }

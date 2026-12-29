@@ -88,12 +88,14 @@
     let lastFrame = null; // last sampled frame of the live view; null = no picture yet
     let frozen = null; // screenshot of the live view at capture time (background)
     let receipt = null; // p5.Graphics with the printed receipt
+    let afterDrop = null; // what to do once the receipt has fallen away
 
     let sourceChoice;
     let mirrorChoice;
     let infoEl;
     let uploadBtn;
     let captureBtn;
+    let actions; // buttons after printing: Print, Download Image, Retake Photo, Edit Receipt, Done
     let flip; // round front/back camera button (mobile)
     let infoDirty = true; // refresh the info line on the next live frame
 
@@ -259,11 +261,28 @@
       p.loop();
     }
 
-    function takeAnother() {
-      if (phase !== "shown" && phase !== "reading") return;
+    function takeAnother(then = null) {
+      if (!isPrinted()) return;
+      afterDrop = then;
       message = "";
       setPhase("dropping");
       p.loop();
+    }
+
+    const isPrinted = () => phase === "shown" || phase === "reading";
+
+    /** The buttons after printing. */
+    function runAction(name) {
+      if (!isPrinted()) return;
+      const leave = () => window.DASHBOARD.onBack();
+      if (name === "print") paper.print(receipt);
+      if (name === "save") paper.save(p, receipt);
+      if (name === "retake") takeAnother();
+      if (name === "edit") takeAnother(leave);
+      if (name === "done") {
+        window.RECEIPT.onDone(); // logs out right away, so leaving ends on the login page
+        takeAnother(leave);
+      }
     }
 
     function setPhase(next) {
@@ -281,6 +300,8 @@
       if (receipt) receipt.remove();
       receipt = null;
       frozen = null;
+      afterDrop = null;
+      paper.cancelPrint();
       message = "";
       infoDirty = true;
       updateCaptureButton();
@@ -289,12 +310,20 @@
     function updateCaptureButton() {
       if (flip) flip.setVisible(settings.useCamera && phase === "live");
       // mobile: the title fades out while a receipt hangs from the printer
-      document.querySelector('.panel[data-id="receipt"]').classList.toggle("receipt-out", phase !== "live");
+      const panel = document.querySelector('.panel[data-id="receipt"]');
+      const done = isPrinted() || phase === "dropping";
+      panel.classList.toggle("receipt-out", phase !== "live");
+      panel.classList.toggle("receipt-done", done);
+      // "Back" is for before the photo; after printing there is "Edit Receipt"
+      document.querySelector(".back-left").hidden = mode !== "focused" || phase !== "live";
       if (!captureBtn) return;
+      captureBtn.hidden = done;
+      actions.hidden = !done;
+      for (const b of actions.querySelectorAll("button")) b.disabled = phase === "dropping";
       const label = captureBtn.querySelector("span");
       if (phase !== "live") {
         label.textContent = "Retake Photo";
-        captureBtn.disabled = phase === "printing" || phase === "dropping";
+        captureBtn.disabled = true;
       } else if (needsUpload()) {
         label.textContent = "Upload Photo";
         captureBtn.disabled = false;
@@ -392,10 +421,12 @@
       } else if (phase === "reading") {
         p.noLoop(); // stands still until the next scroll
       } else if (phase === "dropping") {
+        const next = afterDrop;
         resetToLive();
         if (cam.ready()) p.loop();
         else p.noLoop();
         p.redraw();
+        if (next) next();
       }
     }
 
@@ -465,14 +496,15 @@
 
       infoEl = UI.info(box, "<b>S</b> take photo · <b>M</b> mirror");
 
-      // Big bottom-center button: "Take Photo" / "Upload Photo" / "Print Receipt" / "Retake Photo"
+      // Big bottom-center button: "Take Photo" / "Upload Photo" / "Print Receipt"
       flip = UI.cameraFlipButton(ID);
       captureBtn = document.getElementById("capture-receipt");
       captureBtn.addEventListener("click", () => {
-        if (phase !== "live") takeAnother();
-        else if (needsUpload()) uploadBtn.click();
+        if (needsUpload()) uploadBtn.click();
         else capture();
       });
+      actions = document.getElementById("actions-receipt");
+      actions.addEventListener("click", (e) => runAction(e.target.dataset.action));
       updateCaptureButton();
     }
 
@@ -480,7 +512,7 @@
       if (window.DASHBOARD.focused !== ID) return;
       if (p.key === "s" || p.key === "S") {
         if (phase === "live") capture();
-        else if (phase === "shown" || phase === "reading") paper.save(p, receipt);
+        else runAction("save");
       }
       if (p.key === "m" || p.key === "M") {
         settings.mirror = !settings.mirror;
@@ -505,6 +537,7 @@
           cam.stop();
           userPhoto = null;
           lastFrame = null;
+          sampler.width = 0; // clears the last camera picture
           settings.useCamera = true;
           if (sourceChoice) sourceChoice.setActive(0);
           resetToLive();

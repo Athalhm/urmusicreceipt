@@ -15,7 +15,7 @@ import {
   type Selection,
 } from "../selection";
 import { getTopArtists, getTopTracks, getUserName, type Artist, type Track } from "../spotify/api";
-import { isLoggedIn, logout } from "../spotify/auth";
+import { isLoggedIn, logout, onLogout } from "../spotify/auth";
 import { errorMessage, SpotifyError } from "../spotify/errors";
 import { artistsReceipt, tracksReceipt } from "../spotify/toReceipt";
 import { setLoginNotice } from "./login";
@@ -37,9 +37,9 @@ export function selectPage(): Page {
   const tracks = new Map<string, Track[]>();
   const artists = new Map<string, Artist[]>();
 
-  const endSession = (notice = "") => {
+  // Also runs for "Done" on the photo page
+  onLogout(() => {
     request?.abort();
-    logout();
     userName = null;
     tracks.clear();
     artists.clear();
@@ -47,6 +47,9 @@ export function selectPage(): Page {
     user.textContent = "";
     preview.replaceChildren();
     status.replaceChildren();
+  });
+  const endSession = (notice = "") => {
+    logout();
     setLoginNotice(notice);
     navigate("/", { replace: true });
   };

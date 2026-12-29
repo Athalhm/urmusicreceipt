@@ -58,7 +58,7 @@ export const privacyPage = () =>
     ],
     [
       "Where data is kept",
-      `${APP_NAME} has no server or database of its own. Your login token and receipt data stay in this browser tab's session storage. They are deleted when you log out or close the tab. Nothing is sold or shared with third parties. Your browser contacts Spotify directly to log in and load your data.`,
+      `${APP_NAME} has no server or database of its own. Your login token and receipt data stay in this browser tab's session storage. They are deleted when you log out, press Done or close the tab. Images you download and receipts you print are yours to keep or delete. Nothing is sold or shared with third parties. Your browser contacts Spotify directly to log in and load your data.`,
     ],
     [
       "Cookies",
@@ -66,7 +66,7 @@ export const privacyPage = () =>
     ],
     [
       "Disconnecting your account",
-      "Log out to delete your data from this browser. To remove the app's access completely, open your ",
+      "Log out or press Done to delete your data from this browser. To remove the app's access completely, open your ",
       externalLink(SPOTIFY_APPS_URL, "Spotify account's app list"),
       ` and choose Remove Access next to ${APP_NAME}.`,
     ],
