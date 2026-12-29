@@ -32,7 +32,7 @@ export function errorMessage(err: unknown): string {
   if (!(err instanceof SpotifyError)) return "Something went wrong. Please try again.";
   switch (err.kind) {
     case "config":
-      return "The Spotify Client ID is missing. Copy .env.example to .env, fill it in and restart the app.";
+      return "The Spotify Client ID is missing. Set VITE_SPOTIFY_CLIENT_ID in .env, or in the settings of your web host, then restart or redeploy the app.";
     case "cancelled":
       return "Login was cancelled. Log in with Spotify to make your receipt.";
     case "login":

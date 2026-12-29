@@ -25,6 +25,14 @@ Open http://127.0.0.1:5173 (not `localhost`, Spotify does not accept it as a red
 - `npm run typecheck` checks the types
 - `npm run build` checks the types and builds into `dist/`
 
+## Deploying to Vercel
+
+1. In the Vercel project, open Settings > Environment Variables and add `VITE_SPOTIFY_CLIENT_ID` with the Client ID. Never add the client secret.
+2. In the Spotify Developer Dashboard, add the redirect URI `https://<your-domain>/callback`. It must match exactly, so use the project's main domain, not a preview URL.
+3. Redeploy. The Client ID is built into the app, so a change only takes effect in a new deployment.
+
+`vercel.json` sends every address to `index.html`; without it `/callback` and a refresh on `/select` answer 404.
+
 ## Structure
 
 - `src/config.ts` app name and tagline
