@@ -1,0 +1,84 @@
+/* Login, selection and legal pages. Same look as the photo page: grey, dark text, white pills. */
+[hidden] { display: none !important; }
+
+/* booth.css locks the body, so every page scrolls on its own */
+.page {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  background: #b9bfc8;
+  color: #111;
+}
+.page a { color: inherit; }
+.page h1 { margin: 0; letter-spacing: -0.02em; }
+
+.pill {
+  display: inline-block;
+  padding: 0.9rem 1.8rem;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  font: 600 1rem system-ui, sans-serif;
+  text-decoration: none;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+.pill:hover:not(:disabled) { transform: scale(1.05); }
+.pill:disabled { background: #d6d6d6; color: #666; cursor: default; }
+.pill.small { padding: 0.5rem 1.1rem; font-size: 0.875rem; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2); }
+.page :focus-visible { outline: 3px solid #111; outline-offset: 3px; }
+
+.status { margin: 0; padding: 3rem 1.25rem; text-align: center; }
+.notice {
+  max-width: 28rem;
+  margin: 0 auto 1.25rem;
+  padding: 0.8rem 1rem;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.8);
+  color: #fff;
+  line-height: 1.45;
+}
+
+/* ---------- Login ---------- */
+.login {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 2rem 1.25rem;
+  text-align: center;
+}
+.login h1 { font-size: clamp(2.4rem, 8vw, 4rem); }
+.tagline { margin: 0.5rem 0 2rem; font-size: 1.1rem; }
+.legal-line { max-width: 22rem; margin: 1.75rem 0 0; font-size: 0.85rem; line-height: 1.5; }
+
+/* ---------- Selection ---------- */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+}
+.topbar strong { white-space: nowrap; }
+.account { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+.account .pill { flex-shrink: 0; }
+.user { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.content { max-width: 40rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; text-align: center; }
+.period { margin: 0.25rem 0 1.25rem; }
+.tracks { margin: 0; padding: 0 0 0 2rem; text-align: left; }
+.tracks li { padding: 0.55rem 0; border-bottom: 1px solid rgba(0, 0, 0, 0.15); }
+.tracks li::marker { font-variant-numeric: tabular-nums; }
+.tracks a { overflow-wrap: anywhere; text-decoration: none; }
+.tracks a:hover { text-decoration: underline; }
+.tracks span { float: right; margin-left: 1rem; font-variant-numeric: tabular-nums; }
+.attribution { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 2rem; }
+
+/* ---------- Terms and privacy ---------- */
+.legal { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; line-height: 1.6; }
+.legal h1 { margin-top: 1.5rem; }
+.legal h2 { margin: 1.5rem 0 0.25rem; font-size: 1.1rem; }
+.legal p { margin: 0.25rem 0 0; }

@@ -25,7 +25,7 @@ const landscapeQuery = window.matchMedia("(max-height: 500px) and (orientation: 
 // Sketches can read which panel is open (e.g. for keyboard shortcuts)
 // and whether the mobile layout is active
 window.DASHBOARD = {
-  /** Opens a panel full screen (the original did this from a click in the overview). */
+  /** Opens a panel full screen (the original did this from a click), or closes it with null. */
   open: (id) => setFocus(id),
   get focused() {
     return focusedId;
