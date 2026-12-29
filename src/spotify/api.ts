@@ -21,6 +21,24 @@ export interface Artist {
   url: string;
 }
 
+export interface AlbumInfo {
+  id: string;
+  name: string;
+  artists: string[];
+  /** Empty when Spotify has no release date. */
+  year: string;
+  trackCount: number;
+  url: string;
+}
+
+export interface Album extends AlbumInfo {
+  /** The first MAX_ALBUM_TRACKS tracks, in album order. */
+  tracks: Track[];
+}
+
+/** Longer receipts do not fit in one picture on every phone. */
+export const MAX_ALBUM_TRACKS = 100;
+
 interface RawArtist {
   name: string;
   external_urls?: { spotify?: string };
@@ -30,6 +48,18 @@ interface RawTrack {
   duration_ms: number;
   artists: { name: string }[];
   external_urls?: { spotify?: string };
+}
+interface RawAlbum {
+  id: string;
+  name: string;
+  artists: { name: string }[];
+  release_date?: string;
+  total_tracks: number;
+  external_urls?: { spotify?: string };
+}
+interface RawPage<T> {
+  items: (T | null)[];
+  next: string | null;
 }
 
 const sleep = (ms: number, signal: AbortSignal) =>
@@ -111,10 +141,51 @@ export async function getTopArtists(range: TimeRange, signal: AbortSignal): Prom
 
 export async function getTopTracks(range: TimeRange, signal: AbortSignal): Promise<Track[]> {
   const items = await getTop<RawTrack>("tracks", range, signal);
-  return items.map((t) => ({
-    name: t.name,
-    artists: t.artists.map((a) => a.name),
-    durationMs: t.duration_ms,
-    url: spotifyUrl(t),
-  }));
+  return items.map(toTrack);
+}
+
+const toTrack = (t: RawTrack): Track => ({
+  name: t.name,
+  artists: t.artists.map((a) => a.name),
+  durationMs: t.duration_ms,
+  url: spotifyUrl(t),
+});
+
+const toAlbumInfo = (a: RawAlbum): AlbumInfo => ({
+  id: a.id,
+  name: a.name,
+  artists: a.artists.map((artist) => artist.name),
+  year: a.release_date?.slice(0, 4) ?? "",
+  trackCount: a.total_tracks,
+  url: spotifyUrl(a),
+});
+
+const present = <T>(items: (T | null)[]) => items.filter((item): item is T => item !== null);
+
+// 10 is the maximum for /search
+const searchParams = (q: string, type: string) => ({ q, type, limit: "10" });
+
+export async function searchAlbums(query: string, signal: AbortSignal): Promise<AlbumInfo[]> {
+  const res = await get<{ albums: RawPage<RawAlbum> }>("/search", searchParams(query, "album"), signal);
+  // An album that was taken down comes back without a name
+  return present(res.albums.items).filter((a) => a.name).map(toAlbumInfo);
+}
+
+export async function searchTracks(query: string, signal: AbortSignal): Promise<Track[]> {
+  const res = await get<{ tracks: RawPage<RawTrack> }>("/search", searchParams(query, "track"), signal);
+  return present(res.tracks.items).map(toTrack);
+}
+
+export async function getAlbum(id: string, signal: AbortSignal): Promise<Album> {
+  const path = `/albums/${encodeURIComponent(id)}`;
+  const album = await get<RawAlbum & { tracks: RawPage<RawTrack> }>(path, {}, signal);
+  const items = [...album.tracks.items];
+  let { next } = album.tracks;
+  while (next && items.length < MAX_ALBUM_TRACKS) {
+    const page = await get<RawPage<RawTrack>>(`${path}/tracks`, { limit: "50", offset: String(items.length) }, signal);
+    if (!page.items.length) break;
+    items.push(...page.items);
+    next = page.next;
+  }
+  return { ...toAlbumInfo(album), tracks: present(items).slice(0, MAX_ALBUM_TRACKS).map(toTrack) };
 }

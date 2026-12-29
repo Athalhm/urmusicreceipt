@@ -5,7 +5,9 @@ import type { ReceiptData, ReceiptFont, ReceiptRow } from "../receipt/types";
 import type { Artist, Track } from "./api";
 
 export interface ReceiptInfo {
+  /** Second line of the receipt: the time period, or the album exactly as Spotify names it. */
   period: string;
+  periodUrl?: string;
   userName: string;
   font: ReceiptFont;
   date: Date;
@@ -21,7 +23,8 @@ function build(info: ReceiptInfo, rows: ReceiptRow[], totals: ReceiptData["total
   });
   return {
     title: APP_NAME.toUpperCase(),
-    period: info.period.toUpperCase(),
+    period: info.period,
+    periodUrl: info.periodUrl,
     order: `ORDER #0001 FOR ${userName}`,
     date: longDate.toUpperCase(),
     rows,

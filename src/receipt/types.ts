@@ -15,6 +15,8 @@ export interface ReceiptRow {
 export interface ReceiptData {
   title: string;
   period: string;
+  /** Set when the period line is something on Spotify, such as an album. */
+  periodUrl?: string;
   order: string;
   date: string;
   rows: ReceiptRow[];

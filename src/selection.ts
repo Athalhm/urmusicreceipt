@@ -1,9 +1,9 @@
 /** What the user picked on the selection page. Kept in sessionStorage. */
 import type { ReceiptData, ReceiptFont } from "./receipt/types";
-import type { TimeRange } from "./spotify/api";
+import type { TimeRange, Track } from "./spotify/api";
 import { load, remove, save } from "./state";
 
-export const TYPES = { tracks: "Top Tracks", artists: "Top Artists" } as const;
+export const TYPES = { tracks: "Top Tracks", artists: "Top Artists", album: "Search Albums", custom: "Custom Receipt" } as const;
 export const RANGES: Record<TimeRange, string> = {
   short_term: "Last 4 Weeks",
   medium_term: "Last 6 Months",
@@ -17,9 +17,13 @@ export interface Selection {
   range: TimeRange;
   length: keyof typeof LENGTHS;
   font: ReceiptFont;
+  /** Spotify ID of the album for "Search Albums". */
+  albumId: string | null;
+  /** Songs for "Custom Receipt", in the user's order. */
+  songs: Track[];
 }
 
-const DEFAULTS: Selection = { type: "tracks", range: "short_term", length: "10", font: "classic" };
+const DEFAULTS: Selection = { type: "tracks", range: "short_term", length: "10", font: "classic", albumId: null, songs: [] };
 
 export function loadSelection(): Selection {
   const s = { ...DEFAULTS, ...load<Partial<Selection>>("selection") };

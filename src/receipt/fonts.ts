@@ -11,7 +11,7 @@ export async function loadReceiptFonts(data: ReceiptData): Promise<void> {
   if (data.font !== "international") return;
   try {
     await import("./international.css");
-    const text = [data.title, data.order, ...data.rows.map((r) => r.text), ...data.payment.flat()].join("");
+    const text = [data.title, data.period, data.order, ...data.rows.map((r) => r.text), ...data.payment.flat()].join("");
     await Promise.all([
       document.fonts.load('700 13px "Noto Sans"', "RECEIPT"),
       ...FAMILIES.map((family) => document.fonts.load(`400 13px "${family}"`, text)),

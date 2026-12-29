@@ -50,7 +50,7 @@ export const privacyPage = () =>
   legalPage("page-privacy", "Privacy Policy", [
     [
       "What we read from Spotify",
-      "After you log in, the app reads your display name and your top tracks and artists. It uses them only to make your receipt. Your use of the app and this data is subject to this policy.",
+      "After you log in, the app reads your display name and your top tracks and artists. When you search for an album or a song, your search words are sent to Spotify. The app uses all this only to make your receipt. Your use of the app and this data is subject to this policy.",
     ],
     [
       "Your photo",

@@ -14,11 +14,22 @@ import {
   TYPES,
   type Selection,
 } from "../selection";
-import { getTopArtists, getTopTracks, getUserName, type Artist, type Track } from "../spotify/api";
+import {
+  getAlbum,
+  getTopArtists,
+  getTopTracks,
+  getUserName,
+  searchAlbums,
+  searchTracks,
+  type Album,
+  type Artist,
+  type Track,
+} from "../spotify/api";
 import { isLoggedIn, logout, onLogout } from "../spotify/auth";
 import { errorMessage, SpotifyError } from "../spotify/errors";
 import { artistsReceipt, tracksReceipt } from "../spotify/toReceipt";
 import { setLoginNotice } from "./login";
+import { albumPicker, songPicker } from "./picker";
 
 export function selectPage(): Page {
   const root = byId("page-select");
@@ -27,6 +38,7 @@ export function selectPage(): Page {
   const status = h("div", { className: "preview-status" });
   status.setAttribute("aria-live", "polite");
   const preview = h("div", { className: "preview" });
+  const note = h("p", { className: "preview-note", hidden: true });
   const options = h("form", { className: "options" });
   const continueBtn = h("button", { type: "button", className: "pill", disabled: true }, "Continue to Photo");
 
@@ -36,6 +48,7 @@ export function selectPage(): Page {
   let userName: string | null = null;
   const tracks = new Map<string, Track[]>();
   const artists = new Map<string, Artist[]>();
+  const albums = new Map<string, Album>();
 
   // Also runs for "Done" on the photo page
   onLogout(() => {
@@ -43,7 +56,10 @@ export function selectPage(): Page {
     userName = null;
     tracks.clear();
     artists.clear();
+    albums.clear();
     selection = loadSelection();
+    albumBox.clear();
+    songBox.clear();
     user.textContent = "";
     preview.replaceChildren();
     status.replaceChildren();
@@ -56,26 +72,78 @@ export function selectPage(): Page {
   logoutBtn.addEventListener("click", () => endSession());
   continueBtn.addEventListener("click", () => navigate("/photo"));
 
+  const onSessionEnd = (err: SpotifyError) => endSession(errorMessage(err));
+  const albumBox = albumPicker({
+    search: searchAlbums,
+    chosen: () => selection.albumId,
+    onChoose: (albumId) => choose({ albumId }),
+    onSessionEnd,
+  });
+  const songBox = songPicker({
+    search: searchTracks,
+    songs: () => selection.songs,
+    onChange: (songs) => choose({ songs }),
+    onSessionEnd,
+  });
+
   // ---------- Data ----------
-  async function cached<T>(cache: Map<string, T[]>, key: string, fetchItems: () => Promise<T[]>): Promise<T[]> {
-    const items = cache.get(key) ?? (await fetchItems());
-    cache.set(key, items);
-    return items;
+  async function cached<T>(cache: Map<string, T>, key: string, fetchItem: () => Promise<T>): Promise<T> {
+    const item = cache.get(key) ?? (await fetchItem());
+    cache.set(key, item);
+    return item;
+  }
+
+  /** What to say when there is nothing to put on the receipt. */
+  function emptyText(s: Selection): string {
+    if (s.type === "album") {
+      return s.albumId ? "Spotify lists no tracks for this album." : "Search for an album to see its receipt.";
+    }
+    if (s.type === "custom") return "Search for songs and add them to make your own receipt.";
+    return "Spotify has no data for this period yet. Try a longer time period.";
+  }
+  const nothingChosen = (s: Selection) =>
+    (s.type === "album" && !s.albumId) || (s.type === "custom" && !s.songs.length);
+
+  type Info = Parameters<typeof tracksReceipt>[1];
+  /** Loads the items and returns how to make a receipt from them. */
+  async function loadItems(s: Selection, signal: AbortSignal): Promise<(info: Info) => ReceiptData> {
+    const count = Number(s.length);
+    const period = RANGES[s.range].toUpperCase();
+    switch (s.type) {
+      case "tracks": {
+        const items = await cached(tracks, s.range, () => getTopTracks(s.range, signal));
+        return (info) => tracksReceipt(items.slice(0, count), { ...info, period });
+      }
+      case "artists": {
+        const items = await cached(artists, s.range, () => getTopArtists(s.range, signal));
+        return (info) => artistsReceipt(items.slice(0, count), { ...info, period });
+      }
+      case "album": {
+        const id = s.albumId ?? "";
+        const album = await cached(albums, id, () => getAlbum(id, signal));
+        if (signal.aborted) throw signal.reason;
+        showNote(
+          album.trackCount > album.tracks.length
+            ? `This album has ${album.trackCount} tracks. The receipt shows the first ${album.tracks.length}.`
+            : "",
+        );
+        const name = `${album.name} - ${album.artists.join(", ")}`;
+        return (info) => tracksReceipt(album.tracks, { ...info, period: name, periodUrl: album.url });
+      }
+      case "custom":
+        return (info) => tracksReceipt(s.songs, { ...info, period: "CUSTOM RECEIPT" });
+    }
   }
 
   async function loadReceiptData(s: Selection, signal: AbortSignal): Promise<ReceiptData> {
-    const count = Number(s.length);
-    const loadItems = async () => {
-      if (s.type === "tracks") {
-        const items = await cached(tracks, s.range, () => getTopTracks(s.range, signal));
-        return (info: Parameters<typeof tracksReceipt>[1]) => tracksReceipt(items.slice(0, count), info);
-      }
-      const items = await cached(artists, s.range, () => getTopArtists(s.range, signal));
-      return (info: Parameters<typeof artistsReceipt>[1]) => artistsReceipt(items.slice(0, count), info);
-    };
-    const [name, toReceipt] = await Promise.all([userName ?? getUserName(signal), loadItems()]);
+    const [name, toReceipt] = await Promise.all([userName ?? getUserName(signal), loadItems(s, signal)]);
     userName = name || "Spotify user";
-    return toReceipt({ period: RANGES[s.range], userName, font: s.font, date: new Date() });
+    return toReceipt({ period: "", userName, font: s.font, date: new Date() });
+  }
+
+  function showNote(text: string) {
+    note.textContent = text;
+    note.hidden = !text;
   }
 
   // ---------- Preview ----------
@@ -86,6 +154,13 @@ export function selectPage(): Page {
     const { signal } = controller;
     continueBtn.disabled = true;
     saveReceipt(null);
+    showNote("");
+    if (nothingChosen(selection)) {
+      preview.classList.remove("loading");
+      preview.replaceChildren();
+      status.replaceChildren(h("p", { className: "status" }, emptyText(selection)));
+      return;
+    }
     preview.classList.add("loading");
     // The previous receipt stays visible (dimmed), so the page does not jump
     status.replaceChildren(preview.firstChild ? "" : h("p", { className: "status" }, "Loading your receipt…"));
@@ -97,9 +172,7 @@ export function selectPage(): Page {
 
       if (!data.rows.length) {
         preview.replaceChildren();
-        status.replaceChildren(
-          h("p", { className: "status" }, "Spotify has no data for this period yet. Try a longer time period."),
-        );
+        status.replaceChildren(h("p", { className: "status" }, emptyText(selection)));
         return;
       }
       await loadReceiptFonts(data);
@@ -153,19 +226,35 @@ export function selectPage(): Page {
     for (const [value, label] of Object.entries(TYPES)) type.append(h("option", { value }, label));
     type.value = selection.type;
     type.addEventListener("change", () => choose({ type: type.value as Selection["type"] }));
+    const topOptions = [radioGroup("Time Period", "range", RANGES), radioGroup("Length", "length", LENGTHS)];
+    const showOptions = () => {
+      const { type: current } = selection;
+      const top = current === "tracks" || current === "artists";
+      for (const group of topOptions) group.hidden = !top;
+      albumBox.root.hidden = current !== "album";
+      songBox.root.hidden = current !== "custom";
+      options.classList.toggle("searching", !top);
+      if (current !== "album") albumBox.pause();
+      if (current !== "custom") songBox.pause();
+    };
+    type.addEventListener("change", showOptions);
     options.replaceChildren(
       h("label", { htmlFor: "receipt-type", className: "options-title" }, "Receipt Type"),
       type,
-      radioGroup("Time Period", "range", RANGES),
-      radioGroup("Length", "length", LENGTHS),
+      ...topOptions,
       radioGroup("Font", "font", FONTS),
+      albumBox.root,
+      songBox.root,
     );
+    albumBox.refresh();
+    songBox.refresh();
+    showOptions();
   }
 
   options.addEventListener("submit", (e) => e.preventDefault());
   root.append(
     h("header", { className: "topbar" }, h("strong", {}, APP_NAME), h("div", { className: "account" }, user, logoutBtn)),
-    h("div", { className: "select-body" }, options, h("section", { className: "preview-column" }, status, preview)),
+    h("div", { className: "select-body" }, options, h("section", { className: "preview-column" }, note, status, preview)),
     h("div", { className: "continue-bar" }, continueBtn),
   );
 
@@ -176,7 +265,11 @@ export function selectPage(): Page {
       renderOptions();
       update();
     },
-    leave: () => request?.abort(),
+    leave() {
+      request?.abort();
+      albumBox.pause();
+      songBox.pause();
+    },
   };
 }
 
@@ -185,7 +278,7 @@ function previewElements(receipt: ReceiptGraphics, data: ReceiptData): HTMLEleme
   const canvas = h("canvas", { width: receipt.elt.width, height: receipt.elt.height });
   canvas.getContext("2d")?.drawImage(receipt.elt, 0, 0);
   canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", `Receipt preview, ${data.period.toLowerCase()}, ${data.rows.length} items`);
+  canvas.setAttribute("aria-label", `Receipt preview, ${data.period}, ${data.rows.length} items`);
 
   const percent = (n: number) => `${(n / receipt.height) * 100}%`;
   const links = receipt.links.map(({ y, height, url, text }) => {

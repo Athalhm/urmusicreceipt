@@ -225,7 +225,12 @@ window.RECEIPT = window.RECEIPT || {};
     };
 
     center(data.title, 19, true, 28);
-    center(data.period, 12, false, 26);
+    // Usually one line, but an album name can be long
+    font(12, false);
+    const periodTop = y;
+    const periodLines = wrapText(ctx, data.period, RIGHT - SIDE);
+    periodLines.forEach((line, i) => center(line, 12, false, i < periodLines.length - 1 ? 16 : 26));
+    if (data.periodUrl) links.push({ y: periodTop - 3, height: y - periodTop - 8, url: data.periodUrl, text: data.period });
     separator();
 
     font(13, false);
