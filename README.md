@@ -33,6 +33,8 @@ Open http://127.0.0.1:5173 (not `localhost`, Spotify does not accept it as a red
 
 `vercel.json` sends every address to `index.html`; without it `/callback` and a refresh on `/select` answer 404.
 
+The photo page has a timer (off, 3, 5 or 10 seconds) in its settings.
+
 ## Structure
 
 - `src/config.ts` app name and tagline

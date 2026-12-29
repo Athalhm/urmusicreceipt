@@ -67,7 +67,8 @@ function updateBackButtons() {
 
 backLeft.addEventListener("click", () => window.DASHBOARD.onBack());
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && focusedId) window.DASHBOARD.onBack();
+  // (a running countdown takes the first Escape, see receipt.js)
+  if (e.key === "Escape" && focusedId && !e.defaultPrevented) window.DASHBOARD.onBack();
 });
 
 /* ================= Mobile: Settings bottom sheet ================= */

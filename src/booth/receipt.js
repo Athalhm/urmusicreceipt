@@ -51,6 +51,7 @@
       spacing: 2.1,
       useCamera: true,
       mirror: true,
+      timer: 0, // seconds to count down before the photo
     };
 
     let message = "";
@@ -117,6 +118,7 @@
     };
 
     function cameraFailed(text) {
+      cancelCountdown();
       if (mode !== "focused") return; // the page was left while the browser was asking
       message = text;
       settings.useCamera = false;
@@ -240,6 +242,68 @@
       p.pop();
     }
 
+    // ---------- Countdown ----------
+    const TIMERS = [0, 3, 5, 10]; // seconds
+    const CANCEL_AFTER_MS = 500; // so a double click does not start and cancel at once
+    const countdownEl = document.getElementById("countdown-receipt");
+    let countdown = null; // { start, timeout } while counting
+
+    /** Main button or S: takes the photo, starts the countdown, or cancels it. */
+    function takePhoto() {
+      if (countdown) {
+        if (performance.now() - countdown.start > CANCEL_AFTER_MS) cancelCountdown();
+      } else if (settings.timer && settings.useCamera && phase === "live" && lastFrame && data) {
+        startCountdown();
+      } else {
+        capture();
+      }
+    }
+
+    function startCountdown() {
+      const run = (countdown = { start: performance.now(), timeout: 0 });
+      const seconds = settings.timer;
+      const tick = () => {
+        // The camera was unplugged or its permission was taken back
+        const track = cam.video.srcObject && cam.video.srcObject.getVideoTracks()[0];
+        if (!lastFrame || !track || track.readyState !== "live") return cancelCountdown();
+
+        const left = seconds * 1000 - (performance.now() - run.start);
+        if (left <= 0) {
+          cancelCountdown();
+          capture();
+          return;
+        }
+        countdownEl.textContent = Math.ceil(left / 1000);
+        run.timeout = setTimeout(tick, left % 1000 || 1000); // until the number changes
+      };
+      countdownEl.hidden = false;
+      tick();
+      updateCaptureButton();
+    }
+
+    function cancelCountdown() {
+      if (!countdown) return;
+      clearTimeout(countdown.timeout);
+      countdown = null;
+      countdownEl.hidden = true;
+      countdownEl.textContent = "";
+      updateCaptureButton();
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) cancelCountdown(); // nobody is posing
+    });
+    // Before the Escape handler of the dashboard, which leaves the page
+    document.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key !== "Escape" || !countdown) return;
+        e.preventDefault();
+        cancelCountdown();
+      },
+      true,
+    );
+
     // ---------- Photo booth ----------
     function capture() {
       if (phase !== "live" || mode !== "focused" || !lastFrame || !data) return;
@@ -324,11 +388,14 @@
       if (phase !== "live") {
         label.textContent = "Retake Photo";
         captureBtn.disabled = true;
+      } else if (countdown) {
+        label.textContent = "Cancel";
+        captureBtn.disabled = false;
       } else if (needsUpload()) {
         label.textContent = "Upload Photo";
         captureBtn.disabled = false;
       } else {
-        label.textContent = settings.useCamera ? "Take Photo" : "Print Receipt";
+        label.textContent = !settings.useCamera ? "Print Receipt" : settings.timer ? `Take Photo (${settings.timer}s)` : "Take Photo";
         captureBtn.disabled = !lastFrame || !data;
       }
     }
@@ -447,6 +514,7 @@
       });
 
       sourceChoice = UI.choice(box, ["Camera", "Photo"], 0, (i) => {
+        cancelCountdown();
         settings.useCamera = i === 0;
         if (phase === "live") message = "";
         if (settings.useCamera) {
@@ -463,8 +531,22 @@
         settings.mirror = i === 0;
         p.redraw();
       });
+      UI.choice(box, TIMERS.map((s) => (s ? s + "s" : "Off")), 0, (i) => {
+        cancelCountdown();
+        settings.timer = TIMERS[i];
+        updateCaptureButton();
+      });
+      const timerRow = box.lastElementChild;
+      const timerName = document.createElement("span");
+      timerName.className = "ctl-name";
+      timerName.textContent = "Timer";
+      timerRow.prepend(timerName);
+      timerRow.setAttribute("role", "group");
+      timerRow.setAttribute("aria-label", "Timer");
+
       // Front camera = mirrored (selfie), back camera = normal; still adjustable above
       Camera.onFacingChange((f) => {
+        cancelCountdown();
         settings.mirror = f === "user";
         mirrorChoice.setActive(settings.mirror ? 0 : 1);
         p.redraw();
@@ -494,6 +576,8 @@
         },
       );
 
+      uploadBtn.addEventListener("click", cancelCountdown);
+
       infoEl = UI.info(box, "<b>S</b> take photo · <b>M</b> mirror");
 
       // Big bottom-center button: "Take Photo" / "Upload Photo" / "Print Receipt"
@@ -501,7 +585,7 @@
       captureBtn = document.getElementById("capture-receipt");
       captureBtn.addEventListener("click", () => {
         if (needsUpload()) uploadBtn.click();
-        else capture();
+        else takePhoto();
       });
       actions = document.getElementById("actions-receipt");
       actions.addEventListener("click", (e) => runAction(e.target.dataset.action));
@@ -511,7 +595,7 @@
     p.keyPressed = () => {
       if (window.DASHBOARD.focused !== ID) return;
       if (p.key === "s" || p.key === "S") {
-        if (phase === "live") capture();
+        if (phase === "live") takePhoto();
         else runAction("save");
       }
       if (p.key === "m" || p.key === "M") {
@@ -533,6 +617,7 @@
           updateCaptureButton();
           p.redraw();
         } else {
+          cancelCountdown();
           // The camera is only on while the page is open, and the photo is forgotten
           cam.stop();
           userPhoto = null;

@@ -185,6 +185,26 @@ canvas { display: block; }
   line-height: 1.5;
 }
 
+.ctl-name { align-self: center; margin-right: 0.15rem; color: rgba(255, 255, 255, 0.8); }
+
+/* ================= Countdown before the photo ================= */
+.countdown {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 5;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  color: #fff;
+  /* same type as the title (.panel-head h1); the soft shadow keeps it readable on light grey */
+  font-size: clamp(8rem, 40vmin, 18rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
 /* ================= Receipt capture button ================= */
 .capture-btn {
   position: absolute;
@@ -295,6 +315,10 @@ canvas { display: block; }
 .back:hover { background: rgba(0, 0, 0, 0.75); }
 .back[hidden] { display: none; }
 .back-left  { left: 1rem; }
+/* Short screens: between the title and the control card instead of over the card */
+@media (max-height: 830px) {
+  .back { top: 11.5rem; }
+}
 
 /* SVG chevron icon (same shape as lucide ChevronLeft/Right) */
 .chev {
