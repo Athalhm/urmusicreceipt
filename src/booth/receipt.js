@@ -9,30 +9,27 @@
  *   - Each cell's brightness picks a Unicode block character █ ▉ ▊ ▋ ▌ ▍ ▎ ▏ (space).
  *   - The characters overlap, so they form vertical lines like a barcode/receipt.
  *
- * Difference: the image source is the webcam, every frame (while the panel is open).
- * In the overview (small panel) a photo is used as a preview.
+ * Difference: the image source is the webcam, every frame (while the page is open),
+ * or a photo the user uploads. Both are cropped to 4:3, the shape of the photo area.
  *
- * Photo booth: "Take photo" freezes the current frame and prints a receipt that
+ * Photo booth: "Take Photo" freezes the current frame and prints a receipt that
  * slides down from a printer slot in steps. The frozen frame becomes the barcode
- * on the receipt, and the receipt is saved as a PNG when printing ends.
- * "Take another" tears the receipt off (it falls away) and returns to the live view.
+ * on the receipt. "Retake Photo" tears the receipt off (it falls away) and returns
+ * to the live view. The photo stays in memory and is never uploaded.
  *
  * Files:
  *   sketches/receipt/blocks.js   block-character barcode drawing
  *   sketches/receipt/paper.js    the printed receipt (paper texture, text, export)
  *   sketches/receipt/printer.js  print / drop animation
  *   sketches/receipt/receipt.js  this file: live filter, print/drop animation, controls
- *   js/camera.js, js/photo-input.js  shared camera + "Change photo" helpers
+ *   src/booth/camera.js, photo-input.js  camera + "Upload Photo" helpers
  */
 (function () {
   const ID = "receipt";
   const { drawBlocks, paper, printer } = window.RECEIPT;
 
   const BG = "#B9BFC8";
-  const PREVIEW_COLUMNS = 90;
-  // The preview photo is quite dark, so the dashboard uses a higher brightness.
-  // When the panel is open, the Brightness slider is used (default 1.1 like the reference).
-  const PREVIEW_BRIGHTNESS = 2.0;
+  const PHOTO_ASPECT = 4 / 3; // same as the photo area on the receipt
 
   // The selection page draws its receipt with this same p5 instance
   let sketchReady;
@@ -44,8 +41,8 @@
 
 
   const sketch = (p) => {
-    let photo; // default photo: dashboard preview + Photo source
-    let userPhoto = null; // photo loaded with "Change photo"
+    let userPhoto = null; // photo loaded with "Upload Photo"
+    let data = null; // ReceiptData to print (src/receipt/types.ts)
     let mode = "overview";
 
     const settings = {
@@ -74,7 +71,9 @@
       },
       onFail: (reason) =>
         cameraFailed(
-          reason === "unsupported" ? "Browser does not support camera" : "Camera not available — showing photo",
+          reason === "unsupported"
+            ? "This browser does not support the camera. Upload a photo instead."
+            : "Camera not available. Upload a photo instead.",
         ),
     });
 
@@ -83,26 +82,24 @@
     const sampler = document.createElement("canvas");
     const sctx = sampler.getContext("2d", { willReadFrequently: true });
 
-    // Photo booth state: "live" | "printing" | "shown" | "dropping"
+    // Photo booth state: "live" | "printing" | "shown" | "reading" | "dropping"
     let phase = "live";
     let phaseStart = 0;
-    let lastFrame = null; // last sampled frame of the live view
+    let lastFrame = null; // last sampled frame of the live view; null = no picture yet
     let frozen = null; // screenshot of the live view at capture time (background)
     let receipt = null; // p5.Graphics with the printed receipt
 
     let sourceChoice;
     let mirrorChoice;
     let infoEl;
+    let uploadBtn;
     let captureBtn;
     let flip; // round front/back camera button (mobile)
     let infoDirty = true; // refresh the info line on the next live frame
 
-    p.preload = () => {
-      photo = p.loadImage("assets/receipt.jpg");
-    };
-
     p.setup = () => {
-      p.createCanvas(p.windowWidth, p.windowHeight);
+      const canvas = p.createCanvas(p.windowWidth, p.windowHeight);
+      attachReading(canvas.elt);
       p.textFont("monospace");
       p.textAlign(p.LEFT, p.TOP);
       p.noStroke();
@@ -118,6 +115,7 @@
     };
 
     function cameraFailed(text) {
+      if (mode !== "focused") return; // the page was left while the browser was asking
       message = text;
       settings.useCamera = false;
       if (sourceChoice) sourceChoice.setActive(1);
@@ -126,6 +124,16 @@
       p.redraw();
     }
 
+    // The receipt to print; the button stays off until it is here
+    window.RECEIPT.setData = async (next) => {
+      data = null;
+      updateCaptureButton();
+      if (!next) return;
+      await Promise.all([ready, paper.logoReady()]);
+      data = next;
+      updateCaptureButton();
+    };
+
     // ---------- Drawing ----------
     p.draw = () => {
       if (phase === "live") drawLive();
@@ -133,68 +141,56 @@
       drawMessage();
     };
 
+    /** Centre crop to 4:3, so the photo always fills the photo area on the receipt. */
+    function cropToPhoto(w, h) {
+      let sw = w;
+      let sh = h;
+      if (w / h > PHOTO_ASPECT) sw = h * PHOTO_ASPECT;
+      else sh = w / PHOTO_ASPECT;
+      return { sx: (w - sw) / 2, sy: (h - sh) / 2, sw, sh };
+    }
+
     function drawLive() {
       p.background(BG);
 
-      // Pick the source: webcam (once ready) or photo
-      const useVideo = cam.ready();
+      // Pick the source: webcam (once ready) or the uploaded photo
+      const useVideo = settings.useCamera && cam.ready();
       const video = cam.video;
-      const focused = mode === "focused";
-      // An uploaded photo is used when the panel is open; the dashboard preview
-      // keeps the default photo (PREVIEW_BRIGHTNESS is tuned for it)
-      const still = focused && userPhoto ? userPhoto : photo;
-      const source = useVideo ? video : still.canvas;
-      const srcW = useVideo ? video.videoWidth : still.width;
-      const srcH = useVideo ? video.videoHeight : still.height;
+      const hadFrame = Boolean(lastFrame);
+      if (mode !== "focused" || (!useVideo && (settings.useCamera || !userPhoto))) {
+        lastFrame = null;
+        if (hadFrame) updateCaptureButton();
+        return;
+      }
+      const source = useVideo ? video : userPhoto.canvas;
+      const { sx, sy, sw, sh } = useVideo
+        ? cropToPhoto(video.videoWidth, video.videoHeight)
+        : cropToPhoto(userPhoto.width, userPhoto.height);
 
-      // Part of the source to use (default: the whole image)
-      let sx = 0;
-      let sy = 0;
-      let sw = srcW;
-      let sh = srcH;
-      let areaW;
-      let areaH;
-
+      // FIT: the whole 4:3 picture is visible. Leave ±400px on the left and right
+      // so it doesn't cover the title & control card.
+      // Portrait phone: full width, with room for the title on top and the buttons below.
+      // Landscape phone: room for the title (left) and the button column (right).
       const { isMobile, isStacked } = window.DASHBOARD;
       const stacked = isStacked();
       const landscape = isMobile() && !stacked;
-      if (focused) {
-        // FIT: the whole image is visible. Leave ±400px on the left and right
-        // so it doesn't cover the title & control card.
-        // Portrait phone: full width, with room for the title on top and the buttons below.
-        // Landscape phone: room for the title (left) and the button column (right).
-        let boxW = Math.max(p.width * 0.5, p.width - 800);
-        let boxH = p.height * 0.92;
-        if (stacked) {
-          boxW = p.width * 0.94;
-          boxH = Math.max(p.height * 0.4, p.height - 240);
-        } else if (landscape) {
-          boxW = Math.max(p.width * 0.4, p.width - 2 * 200);
-        }
-        const scale = Math.min(boxW / srcW, boxH / srcH);
-        areaW = srcW * scale;
-        areaH = srcH * scale;
-      } else {
-        // COVER: the small panel (±1/3 of the screen, a bit wider for the hover effect)
-        // is filled completely, cropping the middle of the photo.
-        // Mobile: the panels are stacked, so it is a full-width band instead.
-        areaW = stacked ? p.width : p.width * 0.4;
-        areaH = stacked ? p.height * 0.4 : p.height;
-        const panelAspect = areaW / areaH;
-        if (srcW / srcH > panelAspect) {
-          sw = srcH * panelAspect;
-          sx = (srcW - sw) / 2;
-        } else {
-          sh = srcW / panelAspect;
-          sy = (srcH - sh) / 2;
-        }
+      let boxW = Math.max(p.width * 0.5, p.width - 800);
+      let boxH = p.height * 0.92;
+      if (stacked) {
+        boxW = p.width * 0.94;
+        boxH = Math.max(p.height * 0.4, p.height - 240);
+      } else if (landscape) {
+        boxW = Math.max(p.width * 0.4, p.width - 2 * 200);
       }
+      const scale = Math.min(boxW / sw, boxH / sh);
+      const areaW = sw * scale;
+      const areaH = sh * scale;
       const x0 = (p.width - areaW) / 2;
       const y0 = (p.height - areaH) / 2;
 
       // Grid (same formula as the reference)
-      const cols = focused ? settings.resolution : PREVIEW_COLUMNS;
-      const rows = Math.max(1, Math.floor((cols * sh) / sw / 2));
+      const cols = settings.resolution;
+      const rows = Math.max(1, Math.floor((cols * 3) / 4 / 2));
       const w = areaW / cols;
       const h = areaH / rows;
 
@@ -212,11 +208,11 @@
       // Draw the block characters
       const ctx = p.drawingContext;
       ctx.fillStyle = "#000";
-      const bright = focused ? settings.brightness : PREVIEW_BRIGHTNESS;
-      drawBlocks(ctx, px, cols, rows, x0, y0, w, h, bright, settings.spacing);
+      drawBlocks(ctx, px, cols, rows, x0, y0, w, h, settings.brightness, settings.spacing);
 
-      // Remember this frame so "Take photo" can turn it into the barcode
-      lastFrame = { px, cols, rows, useVideo, focused };
+      // Remember this frame so "Take Photo" can turn it into the barcode
+      lastFrame = { px, cols, rows };
+      if (!hadFrame) updateCaptureButton();
 
       // Info is refreshed every 15 frames while the camera runs, or on every redraw for the photo
       if (infoEl && (infoDirty || !useVideo || p.frameCount % 15 === 0)) {
@@ -244,14 +240,12 @@
 
     // ---------- Photo booth ----------
     function capture() {
-      if (phase !== "live" || mode !== "focused" || !lastFrame || !lastFrame.focused) return;
+      if (phase !== "live" || mode !== "focused" || !lastFrame || !data) return;
 
       const shot = {
         px: lastFrame.px.slice(),
         cols: lastFrame.cols,
         rows: lastFrame.rows,
-        source: lastFrame.useVideo ? "Camera" : "Photo",
-        mirror: lastFrame.useVideo && settings.mirror,
         brightness: settings.brightness,
         spacing: settings.spacing,
         time: new Date(),
@@ -259,14 +253,15 @@
 
       frozen = p.get();
       if (receipt) receipt.remove();
-      receipt = paper.build(p, shot);
+      receipt = paper.build(p, shot, data);
 
       setPhase("printing");
       p.loop();
     }
 
     function takeAnother() {
-      if (phase !== "shown") return;
+      if (phase !== "shown" && phase !== "reading") return;
+      message = "";
       setPhase("dropping");
       p.loop();
     }
@@ -277,7 +272,7 @@
       updateCaptureButton();
       if (!infoEl) return;
       if (next === "printing") infoEl.innerHTML = "Printing receipt…";
-      if (next === "shown") infoEl.innerHTML = "Saved <b>receipt-barcode.png</b><br><b>S</b> save again";
+      if (next === "shown") infoEl.innerHTML = "<b>S</b> download image";
     }
 
     // Back to the live view (used after the drop and when leaving the panel)
@@ -286,6 +281,7 @@
       if (receipt) receipt.remove();
       receipt = null;
       frozen = null;
+      message = "";
       infoDirty = true;
       updateCaptureButton();
     }
@@ -296,12 +292,93 @@
       document.querySelector('.panel[data-id="receipt"]').classList.toggle("receipt-out", phase !== "live");
       if (!captureBtn) return;
       const label = captureBtn.querySelector("span");
-      if (phase !== "live") label.textContent = "Take another";
-      else label.textContent = settings.useCamera ? "Take photo" : "Print receipt";
-      captureBtn.disabled = phase === "printing" || phase === "dropping";
+      if (phase !== "live") {
+        label.textContent = "Retake Photo";
+        captureBtn.disabled = phase === "printing" || phase === "dropping";
+      } else if (needsUpload()) {
+        label.textContent = "Upload Photo";
+        captureBtn.disabled = false;
+      } else {
+        label.textContent = settings.useCamera ? "Take Photo" : "Print Receipt";
+        captureBtn.disabled = !lastFrame || !data;
+      }
     }
 
-    // Printer animation (sketches/receipt/printer.js)
+    /** Photo source without a photo: the big button opens the file picker. */
+    function needsUpload() {
+      return !settings.useCamera && !userPhoto;
+    }
+
+    // ---------- Reading a long receipt ----------
+    /** Scrolls the receipt; the first time the paper also moves toward the viewer. */
+    function scrollReceipt(dy) {
+      if (phase === "shown") {
+        if (!printer.isLong(p, receipt)) return;
+        printer.startReading(p, receipt);
+        message = "";
+        setPhase("reading");
+      }
+      if (phase !== "reading") return;
+      printer.scrollBy(dy);
+      p.loop();
+    }
+
+    function attachReading(el) {
+      el.style.touchAction = "none";
+      el.addEventListener(
+        "wheel",
+        (e) => {
+          // the paper hangs with its end in view, so only scrolling up starts reading
+          if (phase !== "reading" && !(phase === "shown" && e.deltaY < 0)) return;
+          e.preventDefault();
+          const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? p.height : 1; // lines, pages, px
+          scrollReceipt(-e.deltaY * unit);
+        },
+        { passive: false },
+      );
+
+      let drag = null; // { id, y, t, v }
+      el.addEventListener("pointerdown", (e) => {
+        if ((phase !== "shown" && phase !== "reading") || drag) return;
+        drag = { id: e.pointerId, y: e.clientY, t: e.timeStamp, v: 0, moved: false };
+        el.setPointerCapture(e.pointerId);
+        printer.fling(0); // touching the paper stops it
+      });
+      el.addEventListener("pointermove", (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const dy = e.clientY - drag.y;
+        if (!drag.moved && Math.abs(dy) < 6) return; // a tap, not a drag
+        drag.moved = true;
+        const dt = Math.max(1, e.timeStamp - drag.t);
+        drag.v = 0.7 * (dy / dt) + 0.3 * drag.v;
+        drag.y = e.clientY;
+        drag.t = e.timeStamp;
+        scrollReceipt(dy);
+      });
+      const release = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        // keep gliding only if the finger was still moving
+        if (phase === "reading" && drag.moved && e.timeStamp - drag.t < 60) {
+          printer.fling(drag.v);
+          p.loop();
+        }
+        drag = null;
+      };
+      el.addEventListener("pointerup", release);
+      el.addEventListener("pointercancel", release);
+
+      window.addEventListener("keydown", (e) => {
+        if (mode !== "focused" || (phase !== "shown" && phase !== "reading")) return;
+        if (e.target instanceof HTMLInputElement) return; // arrow keys move the sliders
+        const page = p.height * 0.8;
+        const dy = { ArrowUp: 80, ArrowDown: -80, PageUp: page, PageDown: -page, Home: 1e6, End: -1e6 }[e.key];
+        if (!dy || (phase === "shown" && dy < 0)) return;
+        e.preventDefault();
+        scrollReceipt(dy);
+      });
+    }
+
+    // Printer animation (src/booth/printer.js)
     function drawReceiptScene() {
       const t = p.millis() - phaseStart;
       const finished = printer.drawScene(p, { frozen, receipt, phase, t });
@@ -309,9 +386,11 @@
 
       if (phase === "printing") {
         setPhase("shown");
+        if (printer.isLong(p, receipt)) message = "Scroll up to see the full receipt";
         p.noLoop();
         p.redraw(); // draw the resting position once
-        paper.save(p, receipt);
+      } else if (phase === "reading") {
+        p.noLoop(); // stands still until the next scroll
       } else if (phase === "dropping") {
         resetToLive();
         if (cam.ready()) p.loop();
@@ -338,11 +417,12 @@
 
       sourceChoice = UI.choice(box, ["Camera", "Photo"], 0, (i) => {
         settings.useCamera = i === 0;
+        if (phase === "live") message = "";
         if (settings.useCamera) {
-          message = "";
           cam.start();
         } else {
           cam.stop();
+          if (needsUpload() && phase === "live") message = "Upload a photo to continue.";
           p.noLoop();
           p.redraw();
         }
@@ -359,7 +439,7 @@
         p.redraw();
       });
 
-      UI.photoButton(
+      uploadBtn = UI.photoButton(
         box,
         p,
         (img) => {
@@ -376,16 +456,22 @@
         },
         // Don't cut off a print or a drop that is still animating
         () => phase !== "printing" && phase !== "dropping",
+        () => {
+          if (phase !== "live") return;
+          message = "This file could not be opened. Try another photo.";
+          p.redraw();
+        },
       );
 
       infoEl = UI.info(box, "<b>S</b> take photo · <b>M</b> mirror");
 
-      // Big bottom-center button: "Take photo" / "Take another"
+      // Big bottom-center button: "Take Photo" / "Upload Photo" / "Print Receipt" / "Retake Photo"
       flip = UI.cameraFlipButton(ID);
       captureBtn = document.getElementById("capture-receipt");
       captureBtn.addEventListener("click", () => {
-        if (phase === "live") capture();
-        else takeAnother();
+        if (phase !== "live") takeAnother();
+        else if (needsUpload()) uploadBtn.click();
+        else capture();
       });
       updateCaptureButton();
     }
@@ -394,7 +480,7 @@
       if (window.DASHBOARD.focused !== ID) return;
       if (p.key === "s" || p.key === "S") {
         if (phase === "live") capture();
-        else if (phase === "shown") paper.save(p, receipt);
+        else if (phase === "shown" || phase === "reading") paper.save(p, receipt);
       }
       if (p.key === "m" || p.key === "M") {
         settings.mirror = !settings.mirror;
@@ -408,11 +494,19 @@
       setMode(m) {
         mode = m;
         if (m === "focused") {
-          if (settings.useCamera) cam.start();
+          if (settings.useCamera) {
+            message = "Starting camera…";
+            cam.start();
+          }
+          updateCaptureButton();
           p.redraw();
         } else {
-          // The camera is only on while the panel is open
+          // The camera is only on while the page is open, and the photo is forgotten
           cam.stop();
+          userPhoto = null;
+          lastFrame = null;
+          settings.useCamera = true;
+          if (sourceChoice) sourceChoice.setActive(0);
           resetToLive();
           p.noLoop();
           if (m === "overview") p.redraw();

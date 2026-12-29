@@ -29,6 +29,8 @@ export function loadSelection(): Selection {
 }
 export const saveSelection = (s: Selection) => save("selection", s);
 
+export const loadReceipt = () => load<ReceiptData>("receipt");
+
 /** The receipt that goes to the photo page; null while there is nothing to print. */
 export function saveReceipt(data: ReceiptData | null): void {
   if (data) save("receipt", data);

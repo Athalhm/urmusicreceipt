@@ -252,7 +252,6 @@ canvas { display: block; }
 .back:hover { background: rgba(0, 0, 0, 0.75); }
 .back[hidden] { display: none; }
 .back-left  { left: 1rem; }
-.back-right { right: 1rem; flex-direction: row-reverse; }
 
 /* SVG chevron icon (same shape as lucide ChevronLeft/Right) */
 .chev {
@@ -375,8 +374,7 @@ canvas { display: block; }
     top: 1.25rem;
     transform: none;
   }
-  .back-left,
-  .back-right { left: auto; right: 1.25rem; }
+  .back-left { left: auto; right: 1.25rem; }
   .back-text { display: none; }
 
   /* Receipt: the title fades out while a receipt hangs from the printer */
@@ -431,9 +429,6 @@ canvas { display: block; }
     pointer-events: none;
     transition-delay: 0s;
   }
-
-  /* the other panels are above/below -> the chevron points up or down */
-  .back .chev { transform: rotate(90deg); }
 }
 
 /* ---------- Landscape phone: side-by-side panels, side sheet, button column ---------- */
@@ -447,8 +442,7 @@ canvas { display: block; }
   .panel-head h1 { font-size: 1.3rem; }
 
   .back { top: 1rem; }
-  .back-left,
-  .back-right { right: 1rem; }
+  .back-left { right: 1rem; }
 
   /* Side sheet from the left */
   .controls {

@@ -41,6 +41,8 @@ declare global {
     RECEIPT: {
       /** Draws the receipt with the photo placeholder. */
       preview(data: ReceiptData): Promise<ReceiptGraphics>;
+      /** Sets what the photo page prints (null = nothing). */
+      setData(data: ReceiptData | null): Promise<void>;
     };
   }
 }

@@ -12,7 +12,6 @@ window.SKETCHES = {};
 const app = document.getElementById("app");
 const panels = Array.from(document.querySelectorAll(".panel"));
 const backLeft = document.querySelector(".back-left");
-const backRight = document.querySelector(".back-right");
 
 let focusedId = null;
 
@@ -27,6 +26,8 @@ const landscapeQuery = window.matchMedia("(max-height: 500px) and (orientation: 
 window.DASHBOARD = {
   /** Opens a panel full screen (the original did this from a click), or closes it with null. */
   open: (id) => setFocus(id),
+  /** Back button or Escape; set by src/pages/photo.ts. */
+  onBack() {},
   get focused() {
     return focusedId;
   },
@@ -61,28 +62,13 @@ function setFocus(id) {
 }
 
 function updateBackButtons() {
-  const index = panels.findIndex((p) => p.dataset.id === focusedId);
-  const labels = panels.map((p) => p.dataset.label);
-
-  if (index === -1) {
-    backLeft.hidden = true;
-    backRight.hidden = true;
-    return;
-  }
-
-  // Hidden panels on the left -> left button; on the right -> right button
-  const left = labels.slice(0, index);
-  const right = labels.slice(index + 1);
-
-  backLeft.hidden = left.length === 0;
-  backRight.hidden = right.length === 0;
-  // Mobile: one back button in the top right is enough (both go to the overview)
-  if (window.DASHBOARD.isMobile() && !backLeft.hidden) backRight.hidden = true;
-  backLeft.querySelector(".back-text").textContent = left.join(" · ");
-  backRight.querySelector(".back-text").textContent = right.join(" · ");
-  backLeft.setAttribute("aria-label", `Back to all pieces (${left.join(", ")})`);
-  backRight.setAttribute("aria-label", `Back to all pieces (${right.join(", ")})`);
+  backLeft.hidden = !focusedId;
 }
+
+backLeft.addEventListener("click", () => window.DASHBOARD.onBack());
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && focusedId) window.DASHBOARD.onBack();
+});
 
 /* ================= Mobile: Settings bottom sheet ================= */
 const SETTINGS_ICON =
@@ -122,7 +108,6 @@ for (const panel of panels) {
 for (const query of [stackedQuery, landscapeQuery]) {
   query.addEventListener("change", () => {
     closeSheets();
-    updateBackButtons();
   });
 }
 

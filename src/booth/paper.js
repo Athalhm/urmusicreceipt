@@ -3,13 +3,13 @@
  * Everything is drawn in code (no receipt image). Used through window.RECEIPT.paper.
  *
  *   build(p, shot, data) -> p5.Graphics with the receipt (+ .barcodeCenterY, .links)
- *   save(p, receipt)    -> downloads receipt-barcode.png (receipt on light grey)
+ *   save(p, receipt)    -> downloads music-receipt.png (receipt on light grey)
  *
  *   logoReady()         -> Promise, resolves when the Spotify logo can be drawn
  *
- * shot = { px, cols, rows, source, mirror, brightness, spacing, time }
+ * shot = { px, cols, rows, brightness, spacing, time }
  *        without px the photo area shows a placeholder
- * data = ReceiptData (src/receipt/types.ts); without it the original receipt is drawn
+ * data = ReceiptData (src/receipt/types.ts)
  */
 window.RECEIPT = window.RECEIPT || {};
 
@@ -342,102 +342,29 @@ window.RECEIPT = window.RECEIPT || {};
    * Draws the receipt top to bottom. With g = null it only measures and returns the
    * layout, so the graphics can be created with the exact height first.
    */
-  function paintReceipt(p, g, shot, height, data) {
-    if (data && !g) return paintMusic(getMeasureCtx(), false, shot, data);
+  function paintReceipt(g, shot, height, data) {
+    if (!g) return paintMusic(getMeasureCtx(), false, shot, data);
 
     const W = RECEIPT_W;
-    const barcodeW = W - 60;
-    const barcodeH = barcodeW * ((shot.rows * 2) / shot.cols);
-    const d = shot.time;
-    const date = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-    const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    // Paper with a subtle vertical gradient
+    const ctx = g.drawingContext;
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, PAPER_TOP);
+    grad.addColorStop(1, PAPER_BOTTOM);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, height);
 
-    let y = 36;
+    paintPaperTexture(ctx, W, height);
 
-    if (g) {
-      // Paper with a subtle vertical gradient
-      const ctx = g.drawingContext;
-      const grad = ctx.createLinearGradient(0, 0, 0, height);
-      grad.addColorStop(0, PAPER_TOP);
-      grad.addColorStop(1, PAPER_BOTTOM);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, W, height);
-
-      paintPaperTexture(ctx, W, height);
-
-      // Scalloped (torn) top and bottom edges (also cuts the texture)
-      g.erase();
-      for (let x = 7; x < W; x += 14) {
-        g.circle(x, 0, 9);
-        g.circle(x, height, 9);
-      }
-      g.noErase();
-
-      if (data) return paintMusic(ctx, true, shot, data);
-
-      g.noStroke();
-      g.fill(INK);
-      g.textFont("monospace");
+    // Scalloped (torn) top and bottom edges (also cuts the texture)
+    g.erase();
+    for (let x = 7; x < W; x += 14) {
+      g.circle(x, 0, 9);
+      g.circle(x, height, 9);
     }
+    g.noErase();
 
-    const center = (txt, size, style, gap) => {
-      if (g) {
-        g.textStyle(style || p.NORMAL);
-        g.textSize(size);
-        g.textAlign(p.CENTER, p.TOP);
-        g.text(txt, W / 2, y);
-      }
-      y += gap;
-    };
-    const row = (left, right) => {
-      if (g) {
-        g.textStyle(p.NORMAL);
-        g.textSize(13);
-        g.textAlign(p.LEFT, p.TOP);
-        g.text(left, SIDE, y);
-        g.textAlign(p.RIGHT, p.TOP);
-        g.text(right, W - SIDE, y);
-      }
-      y += 21;
-    };
-    const separator = () => center("* ".repeat(17).trim(), 13, p.NORMAL, 26);
-
-    center("P5.JS RECEIPT", 19, p.BOLD, 28);
-    center("Receipt Barcode Filter", 12, p.NORMAL, 18);
-    center(`${date}  ${time}`, 12, p.NORMAL, 26);
-    separator();
-    center("PHOTO RECEIPT", 17, p.NORMAL, 28);
-    separator();
-    row("Source", shot.source);
-    row("Resolution", `${shot.cols}×${shot.rows}`);
-    row("Brightness", shot.brightness.toFixed(1));
-    row("Spacing", shot.spacing.toFixed(1));
-    row("Mirror", shot.mirror ? "On" : "Off");
-    y += 4;
-    separator();
-    if (g) {
-      g.textStyle(p.BOLD);
-      g.textSize(20);
-      g.textAlign(p.LEFT, p.TOP);
-      g.text("Total", SIDE, y);
-      g.textAlign(p.RIGHT, p.TOP);
-      g.text("1 photo", W - SIDE, y);
-    }
-    y += 32;
-    separator();
-    center("THANK YOU FOR VISITING!", 16, p.BOLD, 34);
-
-    // Barcode = the captured frame, drawn with the same block algorithm
-    const barcodeX = (W - barcodeW) / 2;
-    const barcodeY = y;
-    if (g) paintBarcode(g.drawingContext, shot, barcodeX, barcodeY, barcodeW, barcodeH);
-    y += barcodeH + 10;
-
-    // Barcode number from the capture time
-    center(photoNumber(d), 11, p.NORMAL, 18);
-    y += 22;
-
-    return { height: Math.ceil(y), barcodeCenterY: barcodeY + barcodeH / 2 };
+    return paintMusic(ctx, true, shot, data);
   }
 
   /** The captured frame, drawn with the same block algorithm as the live view. */
@@ -460,12 +387,13 @@ window.RECEIPT = window.RECEIPT || {};
   }
 
   function build(p, shot, data) {
-    const layout = paintReceipt(p, null, shot, 0, data);
+    const layout = paintReceipt(null, shot, 0, data);
     const g = p.createGraphics(RECEIPT_W, layout.height);
     g.pixelDensity(2);
-    paintReceipt(p, g, shot, layout.height, data);
+    paintReceipt(g, shot, layout.height, data);
     g.barcodeCenterY = layout.barcodeCenterY;
-    g.links = layout.links || [];
+    g.links = layout.links;
+    g.photoHeight = PHOTO_H;
     return g;
   }
 
@@ -481,7 +409,7 @@ window.RECEIPT = window.RECEIPT || {};
     ctx.shadowBlur = 24;
     ctx.shadowOffsetY = 8;
     out.image(receipt, margin, margin);
-    p.saveCanvas(out, "receipt-barcode", "png");
+    p.saveCanvas(out, "music-receipt", "png");
     // the download reads the canvas asynchronously, so remove it a bit later
     setTimeout(() => out.remove(), 2000);
   }
