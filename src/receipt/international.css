@@ -1,0 +1,10 @@
+/* Loaded only when the International font is chosen. The browser then downloads just the
+   parts (unicode-range) that the text on the receipt needs. */
+@import "@fontsource/noto-sans/400.css";
+@import "@fontsource/noto-sans/700.css";
+@import "@fontsource/noto-sans-arabic/400.css";
+@import "@fontsource/noto-sans-hebrew/400.css";
+@import "@fontsource/noto-sans-thai/400.css";
+@import "@fontsource/noto-sans-jp/400.css";
+@import "@fontsource/noto-sans-kr/400.css";
+@import "@fontsource/noto-sans-sc/400.css";

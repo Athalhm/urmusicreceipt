@@ -2,7 +2,7 @@
 
 Turns your Spotify top songs into a shopping receipt with your photo printed as a barcode.
 
-Vite + TypeScript, with p5.js 1.10.0 (in `public/libraries/`). Work in progress: login, your top tracks as a plain list, and the photo page (/photo) work so far.
+Vite + TypeScript, with p5.js 1.10.0 (in `public/libraries/`). Work in progress: login, choosing the receipt (top tracks or artists) and the photo page work. The printed receipt does not use the chosen data yet.
 
 ## Spotify setup
 
@@ -28,5 +28,7 @@ Open http://127.0.0.1:5173 (not `localhost`, Spotify does not accept it as a red
 - `src/config.ts` app name and tagline
 - `src/router.ts`, `src/state.ts` client-side routing and session storage
 - `src/spotify/` login (Authorization Code with PKCE), API calls and error messages
+- `src/selection.ts` the options on the selection page and what was chosen
+- `src/receipt/` the receipt data format and the International font (Noto Sans, self-hosted, OFL-1.1)
 - `src/pages/` login, callback, selection, photo, terms and privacy pages
 - `src/booth/` camera, barcode effect, receipt and printing animation, copied from the p5.js learning project

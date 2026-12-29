@@ -67,15 +67,72 @@
 .account { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
 .account .pill { flex-shrink: 0; }
 .user { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.content { max-width: 40rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; text-align: center; }
-.period { margin: 0.25rem 0 1.25rem; }
-.tracks { margin: 0; padding: 0 0 0 2rem; text-align: left; }
-.tracks li { padding: 0.55rem 0; border-bottom: 1px solid rgba(0, 0, 0, 0.15); }
-.tracks li::marker { font-variant-numeric: tabular-nums; }
-.tracks a { overflow-wrap: anywhere; text-decoration: none; }
-.tracks a:hover { text-decoration: underline; }
-.tracks span { float: right; margin-left: 1rem; font-variant-numeric: tabular-nums; }
-.attribution { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 2rem; }
+#page-select:not([hidden]) { display: flex; flex-direction: column; }
+/* Phone: options first, receipt below */
+.select-body { flex: 1 0 auto; display: grid; gap: 1.5rem; padding: 0.5rem 1.25rem 2rem; }
+
+.options select {
+  width: 100%;
+  padding: 0.7rem 2.75rem 0.7rem 1rem;
+  border: 0;
+  border-radius: 12px;
+  /* Own arrow: the browser's sits against the edge and cannot be moved */
+  appearance: none;
+  background: #fff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 1rem center / 1.1rem;
+  color: #111;
+  font: 600 1rem system-ui, sans-serif;
+}
+.options-title,
+.options legend { display: block; margin-bottom: 0.5rem; padding: 0; font-weight: 700; }
+.options fieldset { min-width: 0; margin: 1.1rem 0 0; padding: 0; border: 0; }
+.choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.choices label { position: relative; cursor: pointer; }
+.choices input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.choices span {
+  display: block;
+  padding: 0.5rem 1rem;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  border-radius: 999px;
+  font-size: 0.9rem;
+}
+.choices label:hover span { background: rgba(255, 255, 255, 0.35); }
+.choices input:checked + span { border-color: #111; background: #111; color: #fff; }
+.choices input:focus-visible + span { outline: 3px solid #111; outline-offset: 3px; }
+
+.preview-column { min-width: 0; text-align: center; }
+.preview { position: relative; width: min(100%, 380px); margin: 0 auto; transition: opacity 150ms; }
+.preview.loading { opacity: 0.45; pointer-events: none; }
+.preview canvas { width: 100%; height: auto; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.3)); }
+/* Transparent link over a receipt row; its text is for screen readers */
+.row-link { position: absolute; left: 5%; right: 5%; overflow: hidden; border-radius: 4px; color: transparent !important; font-size: 1px; }
+.row-link:hover { background: rgba(0, 0, 0, 0.08); }
+
+/* Always visible, and part of the page flow so it never covers the end of the receipt */
+.continue-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  padding: 0.9rem 1.25rem calc(0.9rem + env(safe-area-inset-bottom));
+  background: #b9bfc8;
+  border-top: 1px solid rgba(0, 0, 0, 0.15);
+  text-align: center;
+}
+
+/* Desktop: receipt on the left, options on the right */
+@media (min-width: 800px) {
+  .select-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4rem;
+    width: 100%;
+    max-width: 64rem;
+    margin: 0 auto;
+  }
+  .preview-column { order: -1; }
+  .preview { margin-right: 0; }
+  .options { position: sticky; top: 1.5rem; align-self: start; max-width: 26rem; }
+}
 
 /* ---------- Terms and privacy ---------- */
 .legal { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; line-height: 1.6; }

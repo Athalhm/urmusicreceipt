@@ -16,6 +16,15 @@ export interface Track {
   url: string;
 }
 
+export interface Artist {
+  name: string;
+  url: string;
+}
+
+interface RawArtist {
+  name: string;
+  external_urls?: { spotify?: string };
+}
 interface RawTrack {
   name: string;
   duration_ms: number;
@@ -86,16 +95,26 @@ export async function getUserName(signal: AbortSignal): Promise<string | null> {
   return me.display_name;
 }
 
-export async function getTopTracks(range: TimeRange, limit: number, signal: AbortSignal): Promise<Track[]> {
-  const page = await get<{ items: RawTrack[] }>(
-    "/me/top/tracks",
-    { time_range: range, limit: String(limit) },
-    signal,
-  );
-  return page.items.map((t) => ({
+async function getTop<T>(type: "tracks" | "artists", range: TimeRange, signal: AbortSignal): Promise<T[]> {
+  // 50 is the maximum per request and also the longest receipt
+  const page = await get<{ items: T[] }>(`/me/top/${type}`, { time_range: range, limit: "50" }, signal);
+  return page.items;
+}
+
+const spotifyUrl = (item: { external_urls?: { spotify?: string } }) =>
+  item.external_urls?.spotify ?? "https://open.spotify.com";
+
+export async function getTopArtists(range: TimeRange, signal: AbortSignal): Promise<Artist[]> {
+  const items = await getTop<RawArtist>("artists", range, signal);
+  return items.map((a) => ({ name: a.name, url: spotifyUrl(a) }));
+}
+
+export async function getTopTracks(range: TimeRange, signal: AbortSignal): Promise<Track[]> {
+  const items = await getTop<RawTrack>("tracks", range, signal);
+  return items.map((t) => ({
     name: t.name,
     artists: t.artists.map((a) => a.name),
     durationMs: t.duration_ms,
-    url: t.external_urls?.spotify ?? "https://open.spotify.com",
+    url: spotifyUrl(t),
   }));
 }

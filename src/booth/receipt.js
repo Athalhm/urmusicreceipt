@@ -34,6 +34,14 @@
   // When the panel is open, the Brightness slider is used (default 1.1 like the reference).
   const PREVIEW_BRIGHTNESS = 2.0;
 
+  // The selection page draws its receipt with this same p5 instance
+  let sketchReady;
+  const ready = new Promise((resolve) => (sketchReady = resolve));
+  window.RECEIPT.preview = async (data) => {
+    const [p] = await Promise.all([ready, paper.logoReady()]);
+    return paper.build(p, { time: new Date() }, data);
+  };
+
 
   const sketch = (p) => {
     let photo; // default photo: dashboard preview + Photo source
@@ -101,6 +109,7 @@
 
       createControls();
       p.noLoop(); // a still photo only needs to be drawn once
+      sketchReady(p);
     };
 
     p.windowResized = () => {
